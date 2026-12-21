@@ -1,0 +1,37 @@
+name: "CLAUDE.md & AGENTS.md Linter"
+description: "Lint CLAUDE.md and AGENTS.md for dead backtick paths, missing package.json scripts, and token-budget bloat."
+author: "ahmed-i-badawi"
+
+branding:
+  icon: "check-square"
+  color: "orange"
+
+inputs:
+  path:
+    description: "Repository root directory to scan for CLAUDE.md and AGENTS.md files"
+    required: false
+    default: "."
+  max-tokens:
+    description: "Maximum estimated token budget per instruction file (0 disables check)"
+    required: false
+    default: "2500"
+  format:
+    description: "Output format (text, json, github)"
+    required: false
+    default: "github"
+
+runs:
+  using: "composite"
+  steps:
+    - name: Set up Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: "24"
+
+    - name: Run claude-md-lint
+      shell: bash
+      run: |
+        node "${{ github.action_path }}/bin/claude-md-lint.mjs" \
+          --root "${{ inputs.path }}" \
+          --max-tokens "${{ inputs.max-tokens }}" \
+          --format "${{ inputs.format }}"
