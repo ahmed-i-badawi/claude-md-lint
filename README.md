@@ -42,7 +42,8 @@ claude-md-lint
 | --- | --- | --- |
 | `--root <dir>` | `.` | Repository root directory to scan |
 | `--max-tokens <n>` | `2500` | Maximum estimated tokens per file (`0` disables) |
-| `--format <fmt>` | `text` | Output format: `text`, `json`, or `github` |
+| `--ignore-path <glob>` | `[]` | Ignore files or backtick paths matching a prefix or glob (repeatable) |
+| `--format <fmt>` | `text` | Output format: `text`, `json`, or `github` (emits `::error` / `::warning` annotations) |
 | `-h, --help` | `false` | Print help and exit |
 | `-v, --version` | `false` | Print version and exit |
 
