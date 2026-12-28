@@ -367,6 +367,14 @@ export function lintWorkspace(options = {}) {
   };
 }
 
+function escapeGithubData(value) {
+  return String(value).replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A");
+}
+
+function escapeGithubProp(value) {
+  return escapeGithubData(value).replace(/:/g, "%3A").replace(/,/g, "%2C");
+}
+
 export function formatReport(report, format = "text") {
   if (format === "json") {
     return JSON.stringify(report, null, 2);
@@ -375,9 +383,12 @@ export function formatReport(report, format = "text") {
   if (format === "github") {
     const lines = [];
     for (const fileResult of report.files) {
+      const fileProp = escapeGithubProp(fileResult.file);
       for (const issue of fileResult.issues) {
+        const level = issue.severity === "warning" ? "warning" : "error";
+        const msg = escapeGithubData(`[${issue.rule}] ${issue.message}`);
         lines.push(
-          `::error file=${fileResult.file},line=${issue.line},col=${issue.column}::[${issue.rule}] ${issue.message}`,
+          `::${level} file=${fileProp},line=${issue.line},col=${issue.column}::${msg}`,
         );
       }
     }

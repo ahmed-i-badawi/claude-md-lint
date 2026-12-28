@@ -162,7 +162,7 @@ test("CLI exits 1 on lint error and emits github annotations", () => {
     fs.writeFileSync(path.join(dir, "CLAUDE.md"), "Check `missing/file.go`.\n");
     let failed = false;
     try {
-      execFileSync(process.execPath, [BIN_PATH, "--root", dir, "--format", "github"], {
+      execFileSync(process.execPath, [BIN_PATH, "--root", dir, "--format=github"], {
         encoding: "utf8",
       });
     } catch (err) {
@@ -172,4 +172,41 @@ test("CLI exits 1 on lint error and emits github annotations", () => {
     }
     assert.equal(failed, true);
   });
+});
+
+test("formatReport emits ::error and ::warning annotations for github format", () => {
+  const sampleReport = {
+    files: [
+      {
+        file: "docs/AGENTS.md",
+        tokens: 120,
+        issues: [
+          {
+            rule: "dead-path",
+            severity: "error",
+            line: 3,
+            column: 5,
+            message: 'Backtick path "src/missing.ts" does not exist',
+          },
+          {
+            rule: "custom-check",
+            severity: "warning",
+            line: 8,
+            column: 1,
+            message: "Line 1\nLine 2 (100%)",
+          },
+        ],
+      },
+    ],
+    summary: { filesScanned: 1, errors: 1 },
+  };
+
+  const out = formatReport(sampleReport, "github");
+  assert.equal(
+    out,
+    [
+      '::error file=docs/AGENTS.md,line=3,col=5::[dead-path] Backtick path "src/missing.ts" does not exist',
+      "::warning file=docs/AGENTS.md,line=8,col=1::[custom-check] Line 1%0ALine 2 (100%25)",
+    ].join("\n"),
+  );
 });
