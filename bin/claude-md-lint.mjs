@@ -18,6 +18,7 @@ Usage:
 Options:
   --root <dir>          Repository root to scan (default: current directory)
   --max-tokens <n>      Max estimated tokens per file, 0 disables (default: ${DEFAULT_MAX_TOKENS})
+  --ignore-path <glob>  Ignore files or paths matching prefix or glob (repeatable)
   --format <fmt>        Output format: text, json, github (default: text)
   -h, --help            Show help
   -v, --version         Show version
@@ -32,6 +33,7 @@ function parseArgs(argv) {
   const opts = {
     rootDir: process.cwd(),
     maxTokens: DEFAULT_MAX_TOKENS,
+    ignorePaths: [],
     format: "text",
     files: [],
     help: false,
@@ -55,6 +57,10 @@ function parseArgs(argv) {
         throw new Error(`--max-tokens must be a non-negative integer, got "${value}"`);
       }
       opts.maxTokens = parsed;
+    } else if (arg === "--ignore-path" || arg.startsWith("--ignore-path=")) {
+      const value = arg.includes("=") ? arg.split("=").slice(1).join("=") : argv[++i];
+      if (!value) throw new Error("--ignore-path requires a prefix or glob pattern");
+      opts.ignorePaths.push(value);
     } else if (arg === "--format" || arg.startsWith("--format=")) {
       const value = arg.includes("=") ? arg.split("=").slice(1).join("=") : argv[++i];
       if (!["text", "json", "github"].includes(value)) {

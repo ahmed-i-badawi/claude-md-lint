@@ -210,3 +210,36 @@ test("formatReport emits ::error and ::warning annotations for github format", (
     ].join("\n"),
   );
 });
+
+test("CLI --ignore-path excludes matching prefixes and globs", () => {
+  withTempRepo((dir) => {
+    fs.mkdirSync(path.join(dir, "packages", "legacy"), { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, "CLAUDE.md"),
+      "Ignore `tmp/generated.json` and `docs/examples/demo.ts`.\n",
+    );
+    fs.writeFileSync(
+      path.join(dir, "packages", "legacy", "AGENTS.md"),
+      "Broken `dead/legacy.ts`.\n",
+    );
+
+    const out = execFileSync(
+      process.execPath,
+      [
+        BIN_PATH,
+        "--root",
+        dir,
+        "--ignore-path",
+        "packages/legacy/",
+        "--ignore-path=tmp/*.json",
+        "--ignore-path",
+        "docs/examples",
+        "--format=json",
+      ],
+      { encoding: "utf8" },
+    );
+    const report = JSON.parse(out);
+    assert.equal(report.summary.filesScanned, 1);
+    assert.equal(report.summary.errors, 0);
+  });
+});

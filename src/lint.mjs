@@ -71,7 +71,67 @@ export function estimateTokens(text) {
   return Math.ceil(text.length / 4);
 }
 
-export function findInstructionFiles(rootDir) {
+function normalizeRelPath(p) {
+  return String(p || "")
+    .replace(/\\/g, "/")
+    .replace(/^\.\//, "")
+    .replace(/\/+$/, "");
+}
+
+function globToRegExp(glob) {
+  let regex = "^";
+  let i = 0;
+  while (i < glob.length) {
+    const ch = glob[i];
+    if (ch === "*") {
+      if (glob[i + 1] === "*") {
+        if (glob[i + 2] === "/") {
+          regex += "(?:.*/)?";
+          i += 3;
+        } else {
+          regex += ".*";
+          i += 2;
+        }
+      } else {
+        regex += "[^/]*";
+        i += 1;
+      }
+    } else if (ch === "?") {
+      regex += "[^/]";
+      i += 1;
+    } else if ("\\.^$+{}()|[]".includes(ch)) {
+      regex += `\\${ch}`;
+      i += 1;
+    } else {
+      regex += ch;
+      i += 1;
+    }
+  }
+  regex += "$";
+  return new RegExp(regex);
+}
+
+export function isPathIgnored(targetPath, ignorePaths = []) {
+  if (!ignorePaths || ignorePaths.length === 0) return false;
+  const target = normalizeRelPath(targetPath);
+  if (!target) return false;
+
+  for (const rawPattern of ignorePaths) {
+    const pattern = normalizeRelPath(rawPattern);
+    if (!pattern) continue;
+
+    if (/[*?]/.test(pattern)) {
+      if (globToRegExp(pattern).test(target)) {
+        return true;
+      }
+    } else if (target === pattern || target.startsWith(`${pattern}/`)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export function findInstructionFiles(rootDir, ignorePaths = []) {
   const resolvedRoot = path.resolve(rootDir);
   const results = [];
 
@@ -85,10 +145,15 @@ export function findInstructionFiles(rootDir) {
 
     for (const entry of entries) {
       const fullPath = path.join(dir, entry.name);
+      const relPath = path.relative(resolvedRoot, fullPath);
       if (entry.isDirectory()) {
-        if (IGNORED_DIRS.has(entry.name)) continue;
+        if (IGNORED_DIRS.has(entry.name) || isPathIgnored(relPath, ignorePaths)) continue;
         walk(fullPath);
-      } else if (entry.isFile() && TARGET_FILENAMES.has(entry.name)) {
+      } else if (
+        entry.isFile() &&
+        TARGET_FILENAMES.has(entry.name) &&
+        !isPathIgnored(relPath, ignorePaths)
+      ) {
         results.push(fullPath);
       }
     }
@@ -246,6 +311,7 @@ function pathExistsFrom(candidate, fileDir, rootDir) {
 export function lintFile(filePath, options = {}) {
   const rootDir = path.resolve(options.rootDir || process.cwd());
   const maxTokens = options.maxTokens ?? DEFAULT_MAX_TOKENS;
+  const ignorePaths = options.ignorePaths || [];
   const absFile = path.resolve(filePath);
   const fileDir = path.dirname(absFile);
   const content = fs.readFileSync(absFile, "utf8");
@@ -323,14 +389,20 @@ export function lintFile(filePath, options = {}) {
         }
       }
 
-      if (isLikelyPath(span.text) && !pathExistsFrom(span.text, fileDir, rootDir)) {
-        issues.push({
-          rule: "dead-path",
-          severity: "error",
-          line: lineNum,
-          column: span.column,
-          message: `Backtick path "${span.text}" does not exist`,
-        });
+      if (isLikelyPath(span.text)) {
+        const clean = stripLocationSuffix(span.text);
+        const relFromRoot = path.relative(rootDir, path.resolve(fileDir, clean));
+        const ignored =
+          isPathIgnored(clean, ignorePaths) || isPathIgnored(relFromRoot, ignorePaths);
+        if (!ignored && !pathExistsFrom(span.text, fileDir, rootDir)) {
+          issues.push({
+            rule: "dead-path",
+            severity: "error",
+            line: lineNum,
+            column: span.column,
+            message: `Backtick path "${span.text}" does not exist`,
+          });
+        }
       }
     }
   }
@@ -346,11 +418,14 @@ export function lintFile(filePath, options = {}) {
 export function lintWorkspace(options = {}) {
   const rootDir = path.resolve(options.rootDir || process.cwd());
   const maxTokens = options.maxTokens ?? DEFAULT_MAX_TOKENS;
+  const ignorePaths = options.ignorePaths || [];
   const files = options.files && options.files.length > 0
-    ? options.files.map((f) => path.resolve(f))
-    : findInstructionFiles(rootDir);
+    ? options.files
+        .map((f) => path.resolve(f))
+        .filter((f) => !isPathIgnored(path.relative(rootDir, f), ignorePaths))
+    : findInstructionFiles(rootDir, ignorePaths);
 
-  const results = files.map((file) => lintFile(file, { rootDir, maxTokens }));
+  const results = files.map((file) => lintFile(file, { rootDir, maxTokens, ignorePaths }));
   const totalErrors = results.reduce(
     (sum, item) => sum + item.issues.filter((issue) => issue.severity === "error").length,
     0,
